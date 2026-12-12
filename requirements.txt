@@ -1,0 +1,7 @@
+PyQt6>=6.6
+filetype>=1.2
+Pillow>=10.0
+scapy>=2.5
+reportlab>=4.0
+pytest>=8.0
+ruff>=0.5

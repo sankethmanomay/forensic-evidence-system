@@ -1,0 +1,94 @@
+"""SQLite connection, schema creation and migrations."""
+
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "forensics.db"
+SCHEMA_VERSION = 1
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS cases (
+    id           INTEGER PRIMARY KEY,
+    case_number  TEXT NOT NULL UNIQUE,
+    name         TEXT NOT NULL,
+    description  TEXT NOT NULL DEFAULT '',
+    investigator TEXT NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    created_at   TEXT NOT NULL,
+    closed_at    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS evidence (
+    id            INTEGER PRIMARY KEY,
+    case_id       INTEGER NOT NULL REFERENCES cases(id),
+    original_name TEXT NOT NULL,
+    original_path TEXT NOT NULL,
+    vault_path    TEXT NOT NULL,
+    size          INTEGER NOT NULL,
+    mime_type     TEXT,
+    sha256        TEXT NOT NULL,
+    imported_at   TEXT NOT NULL,
+    imported_by   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS verifications (
+    id              INTEGER PRIMARY KEY,
+    evidence_id     INTEGER NOT NULL REFERENCES evidence(id),
+    computed_sha256 TEXT NOT NULL,
+    result          TEXT NOT NULL,
+    verified_at     TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS analysis_results (
+    id          INTEGER PRIMARY KEY,
+    evidence_id INTEGER NOT NULL REFERENCES evidence(id),
+    analyzer    TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id        INTEGER PRIMARY KEY,
+    case_id   INTEGER REFERENCES cases(id),
+    timestamp TEXT NOT NULL,
+    actor     TEXT NOT NULL,
+    action    TEXT NOT NULL,
+    details   TEXT NOT NULL DEFAULT '',
+    prev_hash TEXT NOT NULL,
+    row_hash  TEXT NOT NULL
+);
+
+-- Evidence rule 6: the audit log is append-only, enforced by the database itself.
+CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+
+CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+"""
+
+
+def utc_now() -> str:
+    """Return the current time as a UTC ISO-8601 string (the only timestamp format we store)."""
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def init_schema(conn: sqlite3.Connection) -> None:
+    """Create all tables and triggers if missing, and record the schema version.
+
+    Future migrations go here as `if version < N:` steps that bump SCHEMA_VERSION.
+    """
+    conn.executescript(SCHEMA)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    conn.commit()
+
+
+def connect(path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    """Open the database (creating its folder and schema if needed) with foreign keys on."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    init_schema(conn)
+    return conn
