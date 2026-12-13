@@ -8,7 +8,6 @@ APP = Path(__file__).parent.parent / "forensics_app"
 MAX_FUNCTION_LINES = 40
 # Old functions that their rebuild phase will split up. This set must only shrink.
 KNOWN_LONG = {
-    "core/analyzers/pcap.py:analyze",  # phase 3
     "core/reports.py:generate_case_report",  # phase 4
 }
 
