@@ -49,3 +49,12 @@ def verify_evidence(
     audit.log(conn, action, details, case_id=ev.case_id, actor=actor)
     conn.commit()
     return HashRecord(cur.lastrowid, evidence_id, computed, result, verified_at)
+
+
+def latest_verification(conn: sqlite3.Connection, evidence_id: int) -> HashRecord | None:
+    """The most recent integrity check of this evidence item, or None if never verified."""
+    row = conn.execute(
+        "SELECT * FROM verifications WHERE evidence_id = ? ORDER BY id DESC LIMIT 1",
+        (evidence_id,),
+    ).fetchone()
+    return HashRecord.from_row(row) if row else None

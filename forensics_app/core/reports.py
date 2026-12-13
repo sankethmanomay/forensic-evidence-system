@@ -18,11 +18,11 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from forensics_app.core import audit
-from forensics_app.core.analysis import list_results
+from forensics_app.core.analysis import TITLES, latest_results, summary_rows
 from forensics_app.core.cases import get_case
 from forensics_app.core.db import local_display, utc_now
-from forensics_app.core.evidence import list_evidence
-from forensics_app.core.hashing import sha256_file, verify_evidence
+from forensics_app.core.evidence import verify_case
+from forensics_app.core.hashing import sha256_file
 from forensics_app.core.models import Case
 
 DEFAULT_REPORTS = Path(__file__).resolve().parents[2] / "data" / "reports"
@@ -85,12 +85,6 @@ def _kv(pairs: list[tuple[str, object]]) -> Table:
         )
     )
     return table
-
-
-def _counts(pairs) -> str:
-    """Format [(value, count), ...] or a {value: count} dict as 'a (3), b (1)'."""
-    items = pairs.items() if isinstance(pairs, dict) else pairs
-    return ", ".join(f"{k} ({n})" for k, n in items) or "—"
 
 
 # ---------------------------------------------------------------- report sections
@@ -158,49 +152,6 @@ def _integrity_section(items, checks) -> list:
     return out + [_grid(header, rows, [0.05, 0.22, 0.38, 0.1, 0.25]), Spacer(1, 4), summary]
 
 
-def _file_meta_rows(r: dict) -> list:
-    t = r["times"]
-    mismatch = _red("YES: content does not match extension") if r["mime_mismatch"] else "No"
-    return [
-        ("Type from content", r["mime_magic"] or "unknown"),
-        ("Type from extension", r["mime_extension"] or "unknown"),
-        ("Type mismatch", mismatch),
-        ("Original created", local_display(t.get("created"))),
-        ("Original modified", local_display(t.get("modified"))),
-        ("Original accessed", local_display(t.get("accessed"))),
-    ]
-
-
-def _image_meta_rows(r: dict) -> list:
-    exif = r["exif"]
-    gps = exif.get("gps")
-    rows = [("Image", f"{r['format']}, {r['width']} x {r['height']} px, mode {r['mode']}")]
-    if not exif:
-        return rows + [("EXIF", "No EXIF metadata present")]
-    return rows + [
-        ("Camera make", exif.get("make")),
-        ("Camera model", exif.get("model")),
-        ("Software", exif.get("software")),
-        ("Date taken", exif.get("datetime")),
-        ("GPS", f"{gps['latitude']}, {gps['longitude']}" if gps else "No GPS data"),
-    ]
-
-
-def _pcap_rows(r: dict) -> list:
-    rows = [
-        ("Packets", r["packet_count"]),
-        ("First packet", local_display(r["start_time"])),
-        ("Last packet", local_display(r["end_time"])),
-        ("Protocols", _counts(r["protocols"])),
-        ("Top sources", _counts(r["top_sources"])),
-        ("Top destinations", _counts(r["top_destinations"])),
-        ("Top destination ports", _counts(r["top_ports"])),
-    ]
-    if r.get("warning"):
-        rows.append(("Warning", _red(r["warning"])))
-    return rows
-
-
 def _packet_table(r: dict) -> list:
     shown = r["rows"][:REPORT_PACKET_ROWS]
     if not shown:
@@ -212,25 +163,21 @@ def _packet_table(r: dict) -> list:
     return [P(note), _grid(header, rows, [0.17, 0.22, 0.08, 0.22, 0.08, 0.12, 0.11])]
 
 
-ROW_BUILDERS = {"file_meta": _file_meta_rows, "image_meta": _image_meta_rows, "pcap": _pcap_rows}
-TITLES = {"file_meta": "File metadata", "image_meta": "Image metadata", "pcap": "Network capture"}
-
-
 def _analysis_section(conn, items) -> list:
     out = [Paragraph("3. Analysis results", H2)]
     for ev in items:
         out.append(Paragraph(escape(f"Evidence {ev.id}: {ev.original_name}"), H3))
-        latest = {res.analyzer: res for res in list_results(conn, ev.id)}  # newest wins
+        latest = latest_results(conn, ev.id)
         if not latest:
             out.append(P("No analysis run.", BODY))
         for name, res in latest.items():
             r = res.result
             out.append(P(f"{TITLES.get(name, name)} (run {local_display(res.created_at)})", LABEL))
-            if not r.get("ok"):
-                out.append(_kv([("Result", _red(f"Analysis failed: {r.get('error')}"))]))
-                continue
-            out.append(_kv(ROW_BUILDERS[name](r)))
-            if name == "pcap":
+            rows = summary_rows(name, r)  # the same rows the UI shows
+            out.append(
+                _kv([(label, _red(value) if alert else value) for label, value, alert in rows])
+            )
+            if name == "pcap" and r.get("ok"):
                 out += _packet_table(r)
             out.append(Spacer(1, 4))
     if not items:
@@ -299,8 +246,9 @@ def generate_case_report(
     if case is None:
         raise ValueError(f"Case {case_id} does not exist")
     actor = actor or audit.current_user()
-    items = list_evidence(conn, case_id)
-    checks = [verify_evidence(conn, ev.id, actor=actor) for ev in items]
+    verified = verify_case(conn, case_id, actor=actor)
+    items = [ev for ev, _ in verified]
+    checks = [rec for _, rec in verified]
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

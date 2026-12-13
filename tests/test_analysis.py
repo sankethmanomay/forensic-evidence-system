@@ -80,3 +80,35 @@ def test_unknown_analyzer_and_evidence_refused(conn, importer):
         analysis.run_analysis(conn, ev.id, "virus_scan")
     with pytest.raises(ValueError, match="does not exist"):
         analysis.run_analysis(conn, 999, "file_meta")
+
+
+def test_summary_rows_flag_problems(fixtures_dir):
+    from forensics_app.core.analyzers import file_meta, pcap
+
+    rows = analysis.summary_rows("file_meta", file_meta.analyze(fixtures_dir / "disguised.pdf"))
+    assert ("Type mismatch", "YES: content does not match extension", True) in rows
+
+    rows = analysis.summary_rows("pcap", pcap.analyze(fixtures_dir / "truncated.pcap"))
+    assert rows[-1][0] == "Warning" and rows[-1][2] is True
+
+    rows = analysis.summary_rows("image_meta", {"ok": False, "error": "bad file"})
+    assert rows == [("Result", "Analysis failed: bad file", True)]
+
+
+def test_summary_rows_are_plain_strings(conn, importer):
+    ev = importer("photo.jpg")
+    for name in analysis.applicable_analyzers(ev):
+        analysis.run_analysis(conn, ev.id, name)
+    for name, res in analysis.latest_results(conn, ev.id).items():
+        for label, value, alert in analysis.summary_rows(name, res.result):
+            assert isinstance(label, str) and isinstance(value, str) and isinstance(alert, bool)
+
+
+def test_import_and_analyze_continues_past_errors(conn, case, tmp_path, fixtures_dir):
+    paths = [fixtures_dir / "photo.jpg", tmp_path / "missing.bin", fixtures_dir / "sample.pcap"]
+    imported, errors = analysis.import_and_analyze(
+        conn, case.id, paths, vault_root=tmp_path / "vault"
+    )
+    assert [ev.original_name for ev in imported] == ["photo.jpg", "sample.pcap"]
+    assert len(errors) == 1 and "missing.bin" in errors[0]
+    assert set(analysis.latest_results(conn, imported[1].id)) == {"file_meta", "pcap"}

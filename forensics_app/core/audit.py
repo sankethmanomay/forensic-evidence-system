@@ -56,6 +56,10 @@ def log(
 ) -> LogEntry:
     """Append one entry. Does NOT commit: the caller commits it together with its action."""
     actor = actor or current_user()
+    if not conn.in_transaction:
+        # Take the write lock BEFORE reading the last hash, so two threads can't both
+        # chain onto the same row. (Callers that already wrote in this transaction hold it.)
+        conn.execute("BEGIN IMMEDIATE")
     timestamp = utc_now()
     prev_hash = _last_hash(conn)
     row_hash = compute_row_hash(prev_hash, timestamp, actor, case_id, action, details)

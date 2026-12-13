@@ -17,8 +17,8 @@ from forensics_app.core import audit
 from forensics_app.core.analyzers.file_meta import file_times
 from forensics_app.core.cases import get_case
 from forensics_app.core.db import utc_now
-from forensics_app.core.hashing import sha256_file
-from forensics_app.core.models import Evidence
+from forensics_app.core.hashing import sha256_file, verify_evidence
+from forensics_app.core.models import Evidence, HashRecord
 
 DEFAULT_VAULT = Path(__file__).resolve().parents[2] / "data" / "vault"
 
@@ -122,3 +122,10 @@ def list_evidence(conn: sqlite3.Connection, case_id: int) -> list[Evidence]:
     """Return all evidence for a case in import order."""
     rows = conn.execute("SELECT * FROM evidence WHERE case_id = ? ORDER BY id", (case_id,))
     return [Evidence.from_row(r) for r in rows]
+
+
+def verify_case(
+    conn: sqlite3.Connection, case_id: int, actor: str | None = None
+) -> list[tuple[Evidence, HashRecord]]:
+    """Re-verify every evidence item in a case; returns (evidence, result) pairs."""
+    return [(ev, verify_evidence(conn, ev.id, actor=actor)) for ev in list_evidence(conn, case_id)]

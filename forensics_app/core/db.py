@@ -107,5 +107,7 @@ def connect(path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # WAL lets the UI keep reading while a background thread writes.
+    conn.execute("PRAGMA journal_mode = WAL")
     init_schema(conn)
     return conn

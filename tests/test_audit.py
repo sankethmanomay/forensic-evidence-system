@@ -66,3 +66,46 @@ def test_tampering_is_detected(conn, sql, bad_id):
     _add_three(conn)
     _tamper(conn, sql)
     assert audit.verify_chain(conn) == (False, bad_id)
+
+
+def test_log_takes_write_lock_when_idle(conn):
+    """Outside a transaction, log() starts one, so it holds the lock before reading the chain."""
+    assert not conn.in_transaction
+    audit.log(conn, "TEST")
+    assert conn.in_transaction
+    conn.commit()
+
+
+def test_concurrent_writers_keep_chain_intact(tmp_path, monkeypatch):
+    """Two threads, each with its own connection (as the UI does), must not fork the chain."""
+    import threading
+    import time
+
+    real_last_hash = audit._last_hash
+
+    def slow_last_hash(conn):
+        # Widen the gap between reading the last hash and inserting, so a race would show.
+        value = real_last_hash(conn)
+        time.sleep(0.005)
+        return value
+
+    monkeypatch.setattr(audit, "_last_hash", slow_last_hash)
+    path = tmp_path / "shared.db"
+    db.connect(path).close()
+
+    def writer(name):
+        c = db.connect(path)
+        for i in range(20):
+            audit.log(c, "TEST", f"{name} {i}", actor=name)
+            c.commit()
+        c.close()
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in ("a", "b")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    c = db.connect(path)
+    assert len(audit.list_entries(c)) == 40
+    assert audit.verify_chain(c) == (True, None)
+    c.close()

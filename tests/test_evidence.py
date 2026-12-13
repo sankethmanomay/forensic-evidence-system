@@ -151,3 +151,13 @@ def test_full_scenario_chain_is_valid(conn, case, original, vault, fixtures_dir)
         audit.CASE_CLOSED,
     ]
     assert audit.verify_chain(conn) == (True, None)
+
+
+def test_verify_case_and_latest_verification(conn, case, original, vault):
+    from forensics_app.core.hashing import latest_verification
+
+    ev = evidence.import_evidence(conn, case.id, original, vault_root=vault)
+    assert latest_verification(conn, ev.id) is None
+    [(checked, record)] = evidence.verify_case(conn, case.id)
+    assert checked.id == ev.id and record.result == "OK"
+    assert latest_verification(conn, ev.id) == record
