@@ -1,15 +1,22 @@
 [project]
 name = "forensics_app"
-version = "0.1.0"
+version = "1.0.0"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+qt_api = "pyqt6"
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+# D1: docstrings on public code; ANN201: return types on public functions (spec section 5.7).
+select = ["E", "F", "I", "B", "UP", "D1", "ANN201"]
+ignore = ["D105", "D107"]  # magic methods and __init__ are documented by their class
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D1", "ANN201"]
+"**/__init__.py" = ["D104"]

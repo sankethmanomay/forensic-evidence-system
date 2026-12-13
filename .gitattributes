@@ -1,0 +1,2 @@
+# Evidence fixtures are compared by SHA-256: Git must never convert their line endings.
+tests/fixtures/** binary
