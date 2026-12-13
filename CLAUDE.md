@@ -459,7 +459,7 @@ pyinstaller --name ForensicEvidenceSystem --windowed forensics_app/app.py
 - [x] Phase 1: database, audit log, cases
 - [x] Phase 2: evidence import, hashing, verification
 - [x] Phase 3: analyzers (file, image, network)
-- [ ] Phase 4: PDF reports
+- [x] Phase 4: PDF reports
 - [ ] Phase 5: archive + end-to-end workflow test
 - [ ] Phase 6: UI part 1 (cases, evidence)
 - [ ] Phase 7: UI part 2 (analysis, log, reports, archive)

@@ -6,10 +6,6 @@ from pathlib import Path
 
 APP = Path(__file__).parent.parent / "forensics_app"
 MAX_FUNCTION_LINES = 40
-# Old functions that their rebuild phase will split up. This set must only shrink.
-KNOWN_LONG = {
-    "core/reports.py:generate_case_report",  # phase 4
-}
 
 
 def _py_files(folder: Path) -> list[Path]:
@@ -34,6 +30,6 @@ def test_functions_are_short():
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 length = node.end_lineno - node.lineno + 1
                 name = f"{path.relative_to(APP).as_posix()}:{node.name}"
-                if length > MAX_FUNCTION_LINES and name not in KNOWN_LONG:
+                if length > MAX_FUNCTION_LINES:
                     too_long.append(f"{name} ({length} lines)")
     assert too_long == []

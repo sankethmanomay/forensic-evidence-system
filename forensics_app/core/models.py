@@ -132,3 +132,7 @@ class LogEntry(_FromRow):
     def details_dict(self) -> dict:
         """The details JSON decoded ({} if there are none)."""
         return json.loads(self.details) if self.details else {}
+
+    def details_text(self) -> str:
+        """The details for people: 'key: value; key: value'."""
+        return "; ".join(f"{k}: {v}" for k, v in self.details_dict().items())
