@@ -1,7 +1,7 @@
 """SQLite connection, schema creation and migrations."""
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "forensics.db"
@@ -71,6 +71,18 @@ BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 def utc_now() -> str:
     """Return the current time as a UTC ISO-8601 string (the only timestamp format we store)."""
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def local_display(iso: str | None, tz: tzinfo | None = None) -> str:
+    """Format a stored UTC ISO time for people: local time plus its UTC offset.
+
+    `tz` defaults to the computer's local timezone (tests pass a fixed one).
+    """
+    if not iso:
+        return "—"
+    local = datetime.fromisoformat(iso).astimezone(tz)
+    offset = local.strftime("%z")  # e.g. +0530
+    return f"{local:%Y-%m-%d %H:%M:%S} (UTC{offset[:3]}:{offset[3:]})"
 
 
 def init_schema(conn: sqlite3.Connection) -> None:

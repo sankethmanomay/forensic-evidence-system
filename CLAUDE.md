@@ -30,7 +30,7 @@ forensics_app/
       file_meta.py
       image_meta.py
       pcap.py
-    reports.py     # PDF generation
+    reports.py     # PDF case report; re-verifies all evidence first, logs the PDF's SHA-256
     analysis.py    # runs analyzers on the vault copy, saves to analysis_results, logs ANALYSIS_RUN
     archive.py     # zip a closed case + manifest.json of hashes
   ui/              # PyQt6 only. Calls core/, holds no business logic.
@@ -84,6 +84,12 @@ Each analyzer returns a plain dict (JSON-serialisable) and never raises on bad i
 - pcap: packet count, time range, protocol counts, top talkers (src/dst IP), top ports, a capped list
   (first 500) of packet rows: time, src, dst, proto, sport, dport, length
 
+## Reports
+- `reports.generate_case_report()` re-hashes every evidence item before writing, so the integrity
+  table is current. The PDF's own SHA-256 is logged as `REPORT_GENERATED` (a PDF can't contain
+  its own hash). Times are shown in local time with the UTC offset (`db.local_display`).
+- Escape all user text before it goes into a ReportLab `Paragraph` (`<` and `&` are markup).
+
 ## Commands
 Use the project venv: `.venv\Scripts\activate` (Windows) or `source .venv/bin/activate` (Linux).
 Setup: `python -m venv .venv` then `pip install -r requirements.txt`.
@@ -105,6 +111,6 @@ Setup: `python -m venv .venv` then `pip install -r requirements.txt`.
 - [x] Phase 1: DB + case management
 - [x] Phase 2: evidence import, hashing, verification, audit log
 - [x] Phase 3: analyzers (file, image, PCAP)
-- [ ] Phase 4: PDF reports
+- [x] Phase 4: PDF reports
 - [ ] Phase 5: PyQt6 UI
 - [ ] Phase 6: archive, polish, packaging

@@ -86,3 +86,11 @@ def test_version_1_database_is_upgraded(tmp_path):
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
     assert conn.execute("SELECT original_name FROM evidence").fetchone()[0] == "old.bin"
     conn.close()
+
+
+def test_local_display_converts_to_given_timezone():
+    from datetime import timezone
+
+    ist = timezone(timedelta(hours=5, minutes=30))
+    assert db.local_display("2026-12-13T17:13:05+00:00", ist) == "2026-12-13 22:43:05 (UTC+05:30)"
+    assert db.local_display(None) == "—"
