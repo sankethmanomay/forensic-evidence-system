@@ -456,7 +456,7 @@ pyinstaller --name ForensicEvidenceSystem --windowed forensics_app/app.py
 
 ## 15. Progress
 - [x] Phase 0: scaffold and fixtures
-- [ ] Phase 1: database, audit log, cases
+- [x] Phase 1: database, audit log, cases
 - [ ] Phase 2: evidence import, hashing, verification
 - [ ] Phase 3: analyzers (file, image, network)
 - [ ] Phase 4: PDF reports
