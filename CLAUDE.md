@@ -59,7 +59,8 @@ data/              # runtime: forensics.db, vault/, reports/, archives/ (gitigno
 5. Integrity verification = re-hash the vault copy and compare to the stored import hash.
    Mismatch shows a clear warning and is logged as `INTEGRITY_FAIL`.
 6. The audit log is append-only. Each row stores `prev_hash` and
-   `row_hash = sha256(prev_hash + timestamp + action + details)`. Provide `audit.verify_chain()`.
+   `row_hash = sha256(prev_hash|timestamp|actor|case_id|action|details)` (fields joined with `|`).
+   Provide `audit.verify_chain()`. The DB triggers in `db.py` also block UPDATE/DELETE on it.
    Never write UPDATE or DELETE statements against the audit table.
 
 ## Database tables (starting point)
@@ -98,7 +99,7 @@ Setup: `python -m venv .venv` then `pip install -r requirements.txt`.
 ## Progress
 - [x] Phase 0: scaffold, tooling, fixtures
 - [x] Phase 1: DB + case management
-- [ ] Phase 2: evidence import, hashing, verification, audit log
+- [x] Phase 2: evidence import, hashing, verification, audit log
 - [ ] Phase 3: analyzers (file, image, PCAP)
 - [ ] Phase 4: PDF reports
 - [ ] Phase 5: PyQt6 UI

@@ -81,3 +81,19 @@ def test_closed_case_cannot_be_updated_or_closed_again(conn):
 def test_missing_case_raises(conn):
     with pytest.raises(ValueError, match="does not exist"):
         cases.close_case(conn, 42)
+
+
+def test_case_actions_are_logged(conn):
+    from forensics_app.core import audit
+
+    case = _make(conn)
+    cases.update_case(conn, case.id, name="Renamed", actor="tester")
+    cases.close_case(conn, case.id)
+    entries = audit.list_entries(conn, case_id=case.id)
+    assert [e.action for e in entries] == [
+        audit.CASE_CREATED,
+        audit.CASE_UPDATED,
+        audit.CASE_CLOSED,
+    ]
+    assert entries[1].actor == "tester"
+    assert audit.verify_chain(conn) == (True, None)

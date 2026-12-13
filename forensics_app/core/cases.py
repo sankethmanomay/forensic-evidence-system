@@ -5,6 +5,7 @@ Cases are never deleted: closing a case keeps its evidence and history intact.
 
 import sqlite3
 
+from forensics_app.core import audit
 from forensics_app.core.db import utc_now
 from forensics_app.core.models import Case
 
@@ -39,6 +40,8 @@ def create_case(
     name: str,
     investigator: str,
     description: str = "",
+    *,
+    actor: str | None = None,
 ) -> Case:
     """Create a new open case and return it."""
     case_number = _require(case_number, "Case number")
@@ -52,6 +55,9 @@ def create_case(
         )
     except sqlite3.IntegrityError:
         raise ValueError(f"Case number {case_number} already exists") from None
+    audit.log(
+        conn, audit.CASE_CREATED, f"{case_number}: {name}", case_id=cur.lastrowid, actor=actor
+    )
     conn.commit()
     return get_case(conn, cur.lastrowid)
 
@@ -72,6 +78,7 @@ def update_case(
     name: str | None = None,
     description: str | None = None,
     investigator: str | None = None,
+    actor: str | None = None,
 ) -> Case:
     """Change the given fields of an open case and return the updated case."""
     case = _get_open_case(conn, case_id)
@@ -85,15 +92,18 @@ def update_case(
         "UPDATE cases SET name = ?, description = ?, investigator = ? WHERE id = ?",
         (case.name, case.description, case.investigator, case_id),
     )
+    details = f"{case.case_number}: name={case.name!r}, investigator={case.investigator!r}"
+    audit.log(conn, audit.CASE_UPDATED, details, case_id=case_id, actor=actor)
     conn.commit()
     return case
 
 
-def close_case(conn: sqlite3.Connection, case_id: int) -> Case:
+def close_case(conn: sqlite3.Connection, case_id: int, *, actor: str | None = None) -> Case:
     """Mark an open case as closed and record when."""
-    _get_open_case(conn, case_id)
+    case = _get_open_case(conn, case_id)
     conn.execute(
         "UPDATE cases SET status = 'closed', closed_at = ? WHERE id = ?", (utc_now(), case_id)
     )
+    audit.log(conn, audit.CASE_CLOSED, case.case_number, case_id=case_id, actor=actor)
     conn.commit()
     return get_case(conn, case_id)
