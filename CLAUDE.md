@@ -31,6 +31,7 @@ forensics_app/
       image_meta.py
       pcap.py
     reports.py     # PDF generation
+    analysis.py    # runs analyzers on the vault copy, saves to analysis_results, logs ANALYSIS_RUN
     archive.py     # zip a closed case + manifest.json of hashes
   ui/              # PyQt6 only. Calls core/, holds no business logic.
     main_window.py
@@ -65,7 +66,9 @@ data/              # runtime: forensics.db, vault/, reports/, archives/ (gitigno
 
 ## Database tables (starting point)
 - `cases(id, case_number UNIQUE, name, description, investigator, status, created_at, closed_at)`
-- `evidence(id, case_id, original_name, original_path, vault_path, size, mime_type, sha256, imported_at, imported_by)`
+- `evidence(id, case_id, original_name, original_path, vault_path, size, mime_type, sha256, imported_at, imported_by,
+  original_created, original_modified, original_accessed)`: the original's timestamps are read at import,
+  before hashing (schema v2, migrated in `db.init_schema` via `PRAGMA user_version`)
 - `verifications(id, evidence_id, computed_sha256, result, verified_at)`
 - `analysis_results(id, evidence_id, analyzer, result_json, created_at)`
 - `audit_log(id, case_id NULL, timestamp, actor, action, details, prev_hash, row_hash)`
@@ -76,6 +79,7 @@ Use foreign keys (`PRAGMA foreign_keys = ON`) and parameterised queries only.
 Each analyzer returns a plain dict (JSON-serialisable) and never raises on bad input. It returns
 `{"ok": False, "error": "..."}` instead. Results are saved to `analysis_results`.
 - file_meta: name, extension, size, MIME (from magic bytes) vs extension mismatch flag, created/modified/accessed times
+  (the original's, as captured at import; the vault copy's own times only show when it was imported)
 - image_meta: format, dimensions, mode, EXIF dict (make, model, datetime, software, GPS converted to decimal if present)
 - pcap: packet count, time range, protocol counts, top talkers (src/dst IP), top ports, a capped list
   (first 500) of packet rows: time, src, dst, proto, sport, dport, length
@@ -100,7 +104,7 @@ Setup: `python -m venv .venv` then `pip install -r requirements.txt`.
 - [x] Phase 0: scaffold, tooling, fixtures
 - [x] Phase 1: DB + case management
 - [x] Phase 2: evidence import, hashing, verification, audit log
-- [ ] Phase 3: analyzers (file, image, PCAP)
+- [x] Phase 3: analyzers (file, image, PCAP)
 - [ ] Phase 4: PDF reports
 - [ ] Phase 5: PyQt6 UI
 - [ ] Phase 6: archive, polish, packaging

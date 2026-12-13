@@ -6,7 +6,7 @@ Run: python tests/make_fixtures.py
 from pathlib import Path
 
 from PIL import Image
-from scapy.all import IP, TCP, UDP, Ether, wrpcap
+from scapy.all import ARP, ICMP, IP, TCP, UDP, Ether, IPv6, wrpcap, wrpcapng
 
 # Locally administered fake MACs; also stops Scapy trying to resolve real ones.
 ETH = {"src": "02:00:00:00:00:01", "dst": "02:00:00:00:00:02"}
@@ -81,6 +81,42 @@ def make_pcap() -> Path:
     return path
 
 
+def make_pcapng() -> Path:
+    """PCAPNG with one of each protocol bucket: 2 ICMP, 2 IPv6/UDP, 1 ARP, 1 TCP."""
+    path = FIXTURES / "sample.pcapng"
+    packets = [
+        Ether(**ETH) / IP(src="192.168.1.10", dst="192.168.1.1") / ICMP(),
+        Ether(**ETH) / IP(src="192.168.1.1", dst="192.168.1.10") / ICMP(type=0),
+        Ether(**ETH) / IPv6(src="fd00::1", dst="fd00::2") / UDP(sport=5000, dport=5353),
+        Ether(**ETH) / IPv6(src="fd00::2", dst="fd00::1") / UDP(sport=5353, dport=5000),
+        Ether(**ETH) / ARP(psrc="192.168.1.10", pdst="192.168.1.1"),
+        Ether(**ETH) / IP(src="192.168.1.10", dst="192.168.1.20") / TCP(sport=40000, dport=443),
+    ]
+    for i, p in enumerate(packets):
+        p.time = 1_700_000_100.0 + i
+    wrpcapng(str(path), packets)
+    return path
+
+
+def make_truncated_pcap() -> Path:
+    """sample.pcap with its last 20 bytes cut off, as from an interrupted capture."""
+    path = FIXTURES / "truncated.pcap"
+    path.write_bytes((FIXTURES / "sample.pcap").read_bytes()[:-20])
+    return path
+
+
+def make_big_pcap() -> Path:
+    """600 small UDP packets, more than the 500-row cap."""
+    path = FIXTURES / "big.pcap"
+    packets = []
+    for i in range(600):
+        p = Ether(**ETH) / IP(src="10.1.0.1", dst="10.1.0.2") / UDP(sport=6000, dport=7000)
+        p.time = 1_700_001_000.0 + i
+        packets.append(p)
+    wrpcap(str(path), packets)
+    return path
+
+
 def main() -> list[Path]:
     """Create every fixture and return their paths."""
     FIXTURES.mkdir(parents=True, exist_ok=True)
@@ -91,6 +127,9 @@ def main() -> list[Path]:
         make_mismatched_extension,
         make_corrupt_image,
         make_pcap,
+        make_pcapng,
+        make_truncated_pcap,  # must run after make_pcap
+        make_big_pcap,
     ]
     paths = [make() for make in makers]
     for p in paths:

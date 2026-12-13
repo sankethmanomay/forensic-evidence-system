@@ -14,6 +14,7 @@ from pathlib import Path
 import filetype
 
 from forensics_app.core import audit
+from forensics_app.core.analyzers.file_meta import file_times
 from forensics_app.core.cases import get_case
 from forensics_app.core.db import utc_now
 from forensics_app.core.hashing import sha256_file
@@ -62,12 +63,15 @@ def import_evidence(
     _check_can_import(conn, case_id, source)
     actor = actor or audit.current_user()
 
-    original_hash = sha256_file(source)
+    # Read timestamps BEFORE hashing: reading the file to hash it can update its accessed time.
+    times = file_times(source)
     size = source.stat().st_size
+    original_hash = sha256_file(source)
     # Insert first (uncommitted) to get the evidence id that names the vault file.
     cur = conn.execute(
         "INSERT INTO evidence (case_id, original_name, original_path, vault_path, size,"
-        " mime_type, sha256, imported_at, imported_by) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?)",
+        " mime_type, sha256, imported_at, imported_by, original_created, original_modified,"
+        " original_accessed) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             case_id,
             source.name,
@@ -77,6 +81,9 @@ def import_evidence(
             original_hash,
             utc_now(),
             actor,
+            times["created"],
+            times["modified"],
+            times["accessed"],
         ),
     )
     evidence_id = cur.lastrowid

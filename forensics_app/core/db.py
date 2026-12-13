@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "forensics.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
@@ -74,11 +74,16 @@ def utc_now() -> str:
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
-    """Create all tables and triggers if missing, and record the schema version.
+    """Create all tables and triggers if missing, then apply any pending migrations.
 
-    Future migrations go here as `if version < N:` steps that bump SCHEMA_VERSION.
+    Each migration is an `if version < N:` step; PRAGMA user_version records the version reached.
     """
     conn.executescript(SCHEMA)
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version < 2:
+        # v2: the original file's timestamps, captured at import while the original is available.
+        for column in ("original_created", "original_modified", "original_accessed"):
+            conn.execute(f"ALTER TABLE evidence ADD COLUMN {column} TEXT")
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
 

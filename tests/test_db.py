@@ -64,3 +64,25 @@ def test_audit_log_rejects_delete(conn):
 def test_utc_now_is_utc_iso():
     ts = datetime.fromisoformat(db.utc_now())
     assert ts.utcoffset() == timedelta(0)
+
+
+def test_version_1_database_is_upgraded(tmp_path):
+    """A database made before Phase 3 gains the original-timestamp columns on connect()."""
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE evidence (id INTEGER PRIMARY KEY, case_id INTEGER, original_name TEXT,"
+        " original_path TEXT, vault_path TEXT, size INTEGER, mime_type TEXT, sha256 TEXT,"
+        " imported_at TEXT, imported_by TEXT)"
+    )
+    old.execute("INSERT INTO evidence (original_name) VALUES ('old.bin')")
+    old.execute("PRAGMA user_version = 1")
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(evidence)")}
+    assert {"original_created", "original_modified", "original_accessed"} <= columns
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert conn.execute("SELECT original_name FROM evidence").fetchone()[0] == "old.bin"
+    conn.close()

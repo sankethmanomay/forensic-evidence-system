@@ -1,5 +1,6 @@
 """Plain dataclasses mirroring database rows."""
 
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -37,6 +38,17 @@ class Evidence:
     sha256: str
     imported_at: str
     imported_by: str
+    original_created: str | None = None
+    original_modified: str | None = None
+    original_accessed: str | None = None
+
+    def original_times(self) -> dict:
+        """The original file's timestamps as captured at import (None = unknown)."""
+        return {
+            "created": self.original_created,
+            "modified": self.original_modified,
+            "accessed": self.original_accessed,
+        }
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> "Evidence":
@@ -77,3 +89,21 @@ class LogEntry:
     def from_row(cls, row: sqlite3.Row) -> "LogEntry":
         """Build a LogEntry from an `audit_log` table row."""
         return cls(**dict(row))
+
+
+@dataclass
+class AnalysisResult:
+    """One saved analyzer run (an `analysis_results` row) with its result decoded."""
+
+    id: int
+    evidence_id: int
+    analyzer: str
+    result: dict
+    created_at: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "AnalysisResult":
+        """Build an AnalysisResult from an `analysis_results` row, decoding the JSON."""
+        data = dict(row)
+        data["result"] = json.loads(data.pop("result_json"))
+        return cls(**data)
