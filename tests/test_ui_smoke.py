@@ -62,7 +62,7 @@ def make_case(qtbot, w, monkeypatch, name="GUI case"):
 def test_window_opens_and_logs_start(window):
     assert window.windowTitle() == config.APP_NAME
     assert (window.minimumWidth(), window.minimumHeight()) == (1200, 750)
-    assert [a.text() for a in window.menuBar().actions()] == ["&File", "&Help"]
+    assert [a.text() for a in window.menuBar().actions()] == ["&File", "&Case", "&Tools", "&Help"]
     entry = audit.get_log(window.conn)[-1]
     assert (entry.action, entry.actor) == (audit.APP_STARTED, ACTOR)
 
@@ -187,3 +187,112 @@ def test_closed_case_disables_import(qtbot, window, monkeypatch, fixtures_dir):
     window.evidence_tab.import_files([str(fixtures_dir / "sample.txt")])  # ignored
     wait(qtbot, window)
     assert window.evidence_tab.items == []
+
+
+# ---------------------------------------------------------------- phase 7 tabs and archive
+
+
+def import_all(qtbot, w, monkeypatch, fixtures_dir, names):
+    make_case(qtbot, w, monkeypatch)
+    w.evidence_tab.import_files([str(fixtures_dir / n) for n in names])
+    wait(qtbot, w)
+
+
+def test_analysis_tab_shows_all_three_kinds(qtbot, window, monkeypatch, fixtures_dir):
+    import_all(
+        qtbot,
+        window,
+        monkeypatch,
+        fixtures_dir,
+        ["photo_with_exif.jpg", "traffic.pcap", "fake_image.jpg"],
+    )
+    tab = window.analysis_tab
+    assert tab.picker.count() == 3
+    tab.picker.setCurrentIndex(0)  # the photo
+    assert [tab.sub_tabs.tabText(i) for i in range(3)] == ["File Metadata", "Image", "Network"]
+    assert tab.sub_tabs.isTabEnabled(1) and not tab.sub_tabs.isTabEnabled(2)
+    image = tab.sub_tabs.widget(1)
+    texts = [w.text() for w in image.findChildren(type(tab.flag))]
+    assert any("13.34, 77.1" in t for t in texts)
+
+    tab.picker.setCurrentIndex(1)  # the capture
+    assert tab.sub_tabs.isTabEnabled(2) and tab.packets.rowCount() == 200
+    tab.packet_filter.setText("ARP")
+    visible = [r for r in range(200) if not tab.packets.isRowHidden(r)]
+    assert len(visible) == 9
+
+    tab.picker.setCurrentIndex(2)  # fake_image.jpg: mismatch row in red
+    table = tab.sub_tabs.widget(0).findChildren(type(tab.packets))[0]
+    row = next(
+        r for r in range(table.rowCount()) if table.item(r, 0).text() == "Extension mismatch"
+    )
+    assert table.item(row, 1).text().startswith("YES") and table.item(row, 1).font().bold()
+
+
+def test_run_analysis_flags_failed_integrity(qtbot, window, monkeypatch, shown, fixtures_dir):
+    import_all(qtbot, window, monkeypatch, fixtures_dir, ["sample.txt"])
+    vault = Path(window.evidence_tab.items[0].vault_path)
+    os.chmod(vault, stat.S_IREAD | stat.S_IWRITE)
+    vault.write_text("tampered")
+    window.analysis_tab.run_analysis()
+    wait(qtbot, window)
+    assert shown[-1][0] == "alarm" and "FAIL" in window.analysis_tab.flag.text()
+
+
+def test_activity_tab_filter_export_and_chain(qtbot, window, monkeypatch, fixtures_dir, tmp_path):
+    import_all(qtbot, window, monkeypatch, fixtures_dir, ["sample.txt"])
+    tab = window.activity_tab
+    tab.action_filter.setCurrentText(audit.HASH_COMPUTED)
+    assert tab.table.rowCount() == 2
+    out = tmp_path / "log.csv"
+    tab.export_csv(str(out))
+    wait(qtbot, window)
+    assert out.read_text(encoding="utf-8").startswith("id,case_id")
+    tab.verify_chain()
+    wait(qtbot, window)
+    assert "VERIFIED" in tab.chain.text()
+
+
+def test_reports_tab(qtbot, window, monkeypatch, shown, fixtures_dir):
+    import_all(qtbot, window, monkeypatch, fixtures_dir, ["sample.txt"])
+    monkeypatch.setattr(messages, "ask", lambda *a: False)  # don't open the PDF
+    window.reports_tab.generate()
+    wait(qtbot, window)
+    tab = window.reports_tab
+    assert tab.table.rowCount() == 1 and Path(tab.items[0].path).exists()
+    assert tab.table.item(0, 3).text() == tab.items[0].sha256
+
+
+def test_close_and_archive(qtbot, window, monkeypatch, shown, fixtures_dir):
+    from forensics_app.ui.dialogs.confirm_dialog import ConfirmDialog
+
+    import_all(qtbot, window, monkeypatch, fixtures_dir, ["sample.txt"])
+    seen = {}
+
+    def confirm(dialog):
+        ok = dialog.buttons.buttons()[0]
+        seen["disabled_before_typing"] = not ok.isEnabled()
+        dialog.typed.setText(dialog.expected)
+        seen["enabled_after_typing"] = ok.isEnabled()
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(ConfirmDialog, "exec", confirm)
+    window.close_and_archive()
+    wait(qtbot, window)
+    assert seen == {"disabled_before_typing": True, "enabled_after_typing": True}
+    assert shown[-1][:2] == ("info", "Case archived")
+    assert not window.case.is_open and not window.archive_action.isEnabled()
+    assert list(config.archives_dir().glob("*.zip"))
+
+
+def test_archive_stops_on_tampered_evidence(qtbot, window, monkeypatch, shown, fixtures_dir):
+    from forensics_app.ui.dialogs.confirm_dialog import ConfirmDialog
+
+    import_all(qtbot, window, monkeypatch, fixtures_dir, ["sample.txt"])
+    vault = Path(window.evidence_tab.items[0].vault_path)
+    os.chmod(vault, stat.S_IREAD | stat.S_IWRITE)
+    vault.write_text("tampered")
+    monkeypatch.setattr(ConfirmDialog, "exec", lambda d: QDialog.DialogCode.Accepted)
+    window.close_and_archive()
+    wait(qtbot, window)
+    assert shown[-1][:2] == ("alarm", "Archive stopped") and window.case.is_open

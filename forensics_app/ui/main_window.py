@@ -24,11 +24,16 @@ from PyQt6.QtWidgets import (
 )
 
 from forensics_app import config
-from forensics_app.core import audit, cases, db
+from forensics_app.core import archive, audit, cases, db
+from forensics_app.core.errors import IntegrityError
 from forensics_app.core.models import Case
 from forensics_app.ui import messages
+from forensics_app.ui.dialogs.confirm_dialog import ConfirmDialog
 from forensics_app.ui.dialogs.new_case_dialog import NewCaseDialog
+from forensics_app.ui.tabs.activity_tab import ActivityTab
+from forensics_app.ui.tabs.analysis_tab import AnalysisTab
 from forensics_app.ui.tabs.evidence_tab import EvidenceTab
+from forensics_app.ui.tabs.reports_tab import ReportsTab
 from forensics_app.ui.workers import TaskRunner
 
 FILTERS = {"All": None, "Open": "open", "Closed": "closed"}
@@ -50,8 +55,13 @@ class MainWindow(QMainWindow):
         self.runner.failed.connect(lambda msg: messages.warn(self, "Not done", msg))
         self.case: Case | None = None
         self.evidence_tab = EvidenceTab(self.conn, self.runner, self.actor)
-        self.evidence_tab.changed.connect(self.refresh)
-        self.evidence_tab.status.connect(self.statusBar().showMessage)
+        self.analysis_tab = AnalysisTab(self.conn, self.runner, self.actor)
+        self.activity_tab = ActivityTab(self.conn, self.runner, self.actor)
+        self.reports_tab = ReportsTab(self.conn, self.runner, self.actor)
+        for tab in self._tabs():
+            tab.changed.connect(self.refresh)
+            if hasattr(tab, "status"):
+                tab.status.connect(self.statusBar().showMessage)
         self._build_menus()
         self._build_status_bar()
         splitter = QSplitter()
@@ -97,6 +107,15 @@ class MainWindow(QMainWindow):
         self._add_action(file_menu, "&Settings…", lambda: self.ask_actor())
         file_menu.addSeparator()
         self._add_action(file_menu, "E&xit", self.close, QKeySequence.StandardKey.Quit)
+        case_menu = self.menuBar().addMenu("&Case")
+        self.archive_action = self._add_action(
+            case_menu, "Close and &Archive…", self.close_and_archive
+        )
+        self.export_action = self._add_action(
+            case_menu, "&Export Log…", lambda: self.activity_tab.export_csv()
+        )
+        tools_menu = self.menuBar().addMenu("&Tools")
+        self._add_action(tools_menu, "&Verify Audit Chain", self.activity_tab.verify_chain)
         help_menu = self.menuBar().addMenu("&Help")
         self._add_action(help_menu, "&About", self.about)
 
@@ -144,7 +163,10 @@ class MainWindow(QMainWindow):
         self.header = QLabel()
         self.header.setWordWrap(True)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.evidence_tab, "Evidence")
+        for tab, title in zip(
+            self._tabs(), ["Evidence", "Analysis", "Activity Log", "Reports"], strict=True
+        ):
+            self.tabs.addTab(tab, title)
         view = QWidget()
         layout = QVBoxLayout(view)
         layout.addWidget(self.header)
@@ -181,8 +203,15 @@ class MainWindow(QMainWindow):
         item = self.case_list.currentItem()
         case_id = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.case = cases.get_case(self.conn, case_id) if case_id else None
-        self.evidence_tab.set_case(self.case)
+        for tab in self._tabs():
+            tab.set_case(self.case)
         self._show_header()
+        can_archive = bool(self.case and not archive.get_archive(self.conn, self.case.id))
+        self.archive_action.setEnabled(can_archive)
+        self.export_action.setEnabled(self.case is not None)
+
+    def _tabs(self) -> list:
+        return [self.evidence_tab, self.analysis_tab, self.activity_tab, self.reports_tab]
 
     def _show_header(self) -> None:
         c, e = self.case, html.escape  # user text must not be read as HTML
@@ -236,6 +265,38 @@ class MainWindow(QMainWindow):
         self.search.clear()
         self.filter.setCurrentIndex(0)  # make sure the case is visible in the list
         self.refresh()
+
+    def close_and_archive(self) -> None:
+        """Confirm, then verify, close, report and seal the case in a zip (spec 8.10)."""
+        if not self.case or archive.get_archive(self.conn, self.case.id):
+            return
+        text = (
+            f"Close and archive case {self.case.case_number}?\n\nEvery item and the activity "
+            "log are verified first; if anything fails, nothing is closed. Otherwise the case "
+            "is closed for good, a final report is made, and everything is sealed in a "
+            "read-only zip."
+        )
+        dialog = ConfirmDialog(self, "Close and Archive", text, self.case.case_number)
+        if dialog.exec():
+            self.runner.run(
+                "Verifying, closing, reporting and archiving…",
+                archive.close_and_archive,
+                self.case.id,
+                self.actor(),
+                on_done=self._archived,
+                on_failed=self._archive_failed,
+            )
+
+    def _archived(self, sealed: object) -> None:
+        self.refresh()
+        messages.info(
+            self, "Case archived", f"Archive saved as:\n{sealed.path}\n\nSHA-256:\n{sealed.sha256}"
+        )
+
+    def _archive_failed(self, message: str, error: Exception | None) -> None:
+        self.refresh()  # verifications were still recorded
+        show = messages.alarm if isinstance(error, IntegrityError) else messages.warn
+        show(self, "Archive stopped", message)
 
     def about(self) -> None:
         """Name, version and what the tool is for."""

@@ -462,7 +462,7 @@ pyinstaller --name ForensicEvidenceSystem --windowed forensics_app/app.py
 - [x] Phase 4: PDF reports
 - [x] Phase 5: archive + end-to-end workflow test
 - [x] Phase 6: UI part 1 (cases, evidence)
-- [ ] Phase 7: UI part 2 (analysis, log, reports, archive)
+- [x] Phase 7: UI part 2 (analysis, log, reports, archive)
 - [ ] Phase 8: polish and packaging
 
 ---
@@ -479,8 +479,8 @@ Decisions agreed with the project owner that refine or depart from the spec abov
    `schema_version`), the app renames it and its `-wal`/`-shm` files to `forensics_old_schema.db*`
    and starts fresh. This is runtime app behaviour; developers still never edit `data/` by hand.
 3. **Helper files not in the layout:** `core/analyzers/summary.py` (label/value rows shared by the PDF
-   and the UI, so both always show the same facts) and `ui/messages.py` (message boxes in one place,
-   so tests can replace them).
+   and the UI, so both always show the same facts), `ui/messages.py` (message boxes in one place,
+   so tests can replace them) and `ui/tables.py` (read-only table helpers shared by the tabs).
 4. **Archiving stops on an integrity failure.** `close_and_archive` raises `IntegrityError` and leaves
    the case open if any evidence fails verification or the audit chain is broken.
 5. **Threads and SQLite.** The UI thread only reads; every write runs in the single worker thread

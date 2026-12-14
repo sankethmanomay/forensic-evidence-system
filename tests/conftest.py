@@ -10,6 +10,8 @@ from forensics_app.core import db
 
 # Qt tests run without showing windows. Must be set before any QApplication exists.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if os.name == "nt":  # offscreen Qt finds no fonts on its own
+    os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
