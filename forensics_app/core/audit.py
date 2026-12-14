@@ -134,3 +134,10 @@ def export_log_csv(conn: sqlite3.Connection, case_id: int | None, path: Path, ac
     log_action(conn, LOG_EXPORTED, actor, case_id=case_id, details=details)
     conn.commit()
     return path
+
+
+def record_app_start(conn: sqlite3.Connection, actor: str, version: str) -> LogEntry:
+    """Log APP_STARTED (no case) and commit: the app was opened by this person."""
+    entry = log_action(conn, APP_STARTED, actor, details={"version": version})
+    conn.commit()
+    return entry
