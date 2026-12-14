@@ -78,8 +78,16 @@ class EvidenceTab(QWidget):
             ("btn_vault", "Open Vault Folder", self.open_vault_folder),
             ("btn_note", "Add Note…", self.add_note),
         ]
+        icons = {
+            "btn_import": QStyle.StandardPixmap.SP_DialogOpenButton,
+            "btn_verify": QStyle.StandardPixmap.SP_DialogApplyButton,
+            "btn_verify_all": QStyle.StandardPixmap.SP_DialogApplyButton,
+            "btn_vault": QStyle.StandardPixmap.SP_DirOpenIcon,
+        }
         for attr, label, slot in specs:
             button = QPushButton(label)
+            if attr in icons:
+                button.setIcon(self.style().standardIcon(icons[attr]))
             button.clicked.connect(slot)
             setattr(self, attr, button)
             row.addWidget(button)

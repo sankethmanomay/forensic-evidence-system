@@ -19,7 +19,7 @@ from forensics_app.core import audit
 from forensics_app.core.db import local_display
 from forensics_app.core.models import Case
 from forensics_app.ui import messages
-from forensics_app.ui.tables import fill, new_table
+from forensics_app.ui.tables import GREEN, RED, badge, fill, new_table
 from forensics_app.ui.workers import TaskRunner
 
 ALL = "All actions"
@@ -111,12 +111,12 @@ class ActivityTab(QWidget):
         ok, bad_id = result
         if ok:
             self.chain.setText("Audit log integrity: VERIFIED. Every entry's hash matches.")
-            self.chain.setStyleSheet("color: #1a7f37; font-weight: bold")
+            self.chain.setStyleSheet(badge(GREEN))
         else:
             self.chain.setText(
                 f"Audit log integrity: BROKEN at entry {bad_id}. Tampering detected."
             )
-            self.chain.setStyleSheet("color: #c62828; font-weight: bold")
+            self.chain.setStyleSheet(badge(RED))
             messages.alarm(
                 self, "AUDIT LOG TAMPERED", f"The activity log chain breaks at entry {bad_id}."
             )

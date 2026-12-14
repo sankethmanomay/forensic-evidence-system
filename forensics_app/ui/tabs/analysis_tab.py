@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSplitter,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -23,7 +24,7 @@ from forensics_app.core.analyzers.summary import INTEGRITY_TEXT, summary_rows
 from forensics_app.core.db import local_display
 from forensics_app.core.models import AnalysisResult, Case
 from forensics_app.ui import messages
-from forensics_app.ui.tables import fill, key_value, new_table
+from forensics_app.ui.tables import RED, badge, fill, key_value, new_table
 from forensics_app.ui.workers import TaskRunner
 
 PACKET_COLUMNS = [
@@ -118,7 +119,7 @@ class AnalysisTab(QWidget):
         integrity = next((r.result.get("integrity") for r in latest.values()), None)
         bad = integrity not in (None, "pass")
         self.flag.setText(INTEGRITY_TEXT[integrity] if bad else "")
-        self.flag.setStyleSheet("color: #c62828; font-weight: bold" if bad else "")
+        self.flag.setStyleSheet(badge(RED) if bad else "")
 
     def _result_page(self, name: str, latest: dict[str, AnalysisResult]) -> QWidget:
         page = QWidget()
@@ -163,12 +164,17 @@ class AnalysisTab(QWidget):
         ]:
             cards.addWidget(_card(title, value))
         layout.addLayout(cards)
-        layout.addLayout(self._top_tables(r))
-        layout.addWidget(self._packet_panel(r), 2)
+        splitter = QSplitter(Qt.Orientation.Vertical)  # drag to give tables or packets more room
+        splitter.addWidget(self._top_tables(r))
+        splitter.addWidget(self._packet_panel(r))
+        splitter.setSizes([230, 420])
+        layout.addWidget(splitter, 1)
         return page
 
-    def _top_tables(self, r: dict) -> QGridLayout:
-        grid = QGridLayout()
+    def _top_tables(self, r: dict) -> QWidget:
+        box = QWidget()
+        grid = QGridLayout(box)
+        grid.setContentsMargins(0, 0, 0, 0)
         tables = [
             ("Protocol", list(r["protocol_counts"].items())),
             ("Source IP", r["top_src_ips"]),
@@ -180,7 +186,8 @@ class AnalysisTab(QWidget):
             table = new_table([title, "Packets"])
             fill(table, [list(p) for p in pairs if p[1]])
             grid.addWidget(table, 0, col)
-        return grid
+            grid.setColumnStretch(col, 2 if title == "Conversation" else 1)
+        return box
 
     def _packet_panel(self, r: dict) -> QWidget:
         panel = QWidget()

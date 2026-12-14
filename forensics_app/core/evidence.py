@@ -176,8 +176,12 @@ def import_evidence(
     if not source.is_file():
         raise ValidationError(f"{source} is not an existing file")
     half = (lambda p: progress_cb(p // 2)) if progress_cb else None
-    times = file_times(source)  # BEFORE hashing: reading the file can change its accessed time
-    original_hash = sha256_file(source, progress_cb=half)
+    try:
+        times = file_times(source)  # BEFORE hashing: reading the file can change its accessed time
+        original_hash = sha256_file(source, progress_cb=half)
+    except OSError as exc:  # locked or no permission: still a failed import, so log it
+        reason = f"cannot read the original: {exc}"
+        raise _fail_import(conn, case_id, source, None, reason, actor) from exc
     duplicate_of = _find_duplicate(conn, case_id, original_hash)
     if duplicate_of is not None and not allow_duplicate:
         raise DuplicateEvidenceError(f"{source.name} is already in this case", duplicate_of)

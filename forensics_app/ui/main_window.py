@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSplitter,
+    QStyle,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -48,6 +49,7 @@ class MainWindow(QMainWindow):
         self.settings = settings
         self.setWindowTitle(config.APP_NAME)
         self.setMinimumSize(1200, 750)
+        self.setWindowIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon))
         self.conn = db.connect()  # UI-thread connection: reads only
         self.runner = TaskRunner()
         self.runner.busy_changed.connect(self._on_busy)

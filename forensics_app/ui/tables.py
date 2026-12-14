@@ -40,3 +40,9 @@ def key_value(rows: list[tuple[str, str, bool]]) -> QTableWidget:
     table = new_table(["Field", "Value"])
     fill(table, [[k, v] for k, v, _ in rows], {i for i, (_, _, red) in enumerate(rows) if red})
     return table
+
+
+def badge(colour: QColor) -> str:
+    """Style sheet for a status label: white bold text on a coloured box (readable in light
+    and dark mode)."""
+    return f"background: {colour.name()}; color: white; font-weight: bold; padding: 2px 6px"

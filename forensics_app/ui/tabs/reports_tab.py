@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QStyle, QVBoxLayout, QWidget
 
 from forensics_app.core import reports
 from forensics_app.core.db import local_display
@@ -34,6 +34,8 @@ class ReportsTab(QWidget):
             ("btn_folder", "Show in Folder", self.show_in_folder),
         ]:
             button = QPushButton(label)
+            if attr == "btn_generate":
+                button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon))
             button.clicked.connect(slot)
             setattr(self, attr, button)
             row.addWidget(button)
@@ -48,6 +50,9 @@ class ReportsTab(QWidget):
                 "Use Verify All first for an up-to-date result."
             )
         )
+        self.empty = QLabel("No reports yet. Click “Generate Report” to make one.")
+        self.empty.setStyleSheet("color: grey")
+        layout.addWidget(self.empty)
         layout.addWidget(self.table)
         self.set_case(None)
 
@@ -62,6 +67,8 @@ class ReportsTab(QWidget):
                 for r in self.items
             ],
         )
+        self.empty.setVisible(case is not None and not self.items)
+        self.table.setVisible(not self.empty.isVisible())
         self._update_buttons()
 
     def _selected(self) -> Report | None:

@@ -146,3 +146,14 @@ def test_add_note_keeps_history(conn, case, original):
     assert _actions(conn, case.id)[-1] == audit.EVIDENCE_NOTE_ADDED
     with pytest.raises(ValidationError):
         evidence.add_note(conn, ev.id, "  ", ACTOR)
+
+
+def test_unreadable_original_is_logged(conn, case, original, monkeypatch):
+    def locked(*args, **kwargs):
+        raise PermissionError("file is locked")
+
+    monkeypatch.setattr(evidence, "sha256_file", locked)
+    with pytest.raises(ImportFailedError, match="cannot read the original"):
+        evidence.import_evidence(conn, case.id, original, ACTOR)
+    assert _actions(conn, case.id)[-1] == audit.IMPORT_FAILED
+    assert evidence.list_evidence(conn, case.id) == []
